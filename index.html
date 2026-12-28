@@ -18,6 +18,7 @@ input,select,textarea{width:100%;padding:12px;margin:7px 0 12px;border:1px solid
 button{background:#174477;color:white;border:0;border-radius:7px;padding:12px 16px;margin:4px;cursor:pointer}
 button:disabled{opacity:.6}
 .secondary{background:#69778a}
+button.link{background:none;color:#174477;padding:12px 8px;text-decoration:underline}
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
 .stat{background:#edf3fb;padding:14px;border-radius:9px}
 .stat b{display:block;font-size:21px;margin-top:7px}
@@ -47,7 +48,15 @@ th{background:#edf2f8}
 <input id="email" type="email" placeholder="Email address">
 <input id="password" type="password" placeholder="Password">
 <button id="loginBtn" onclick="login()">Login</button>
+<button id="forgotBtn" type="button" class="link" onclick="forgotPassword()">Forgot password?</button>
 <p class="small">Login account administrator द्वारा Supabase में बनाया जाना चाहिए।</p>
+</section>
+
+<section id="reset" class="card hidden">
+<h3>Set New Password</h3>
+<label class="small" for="newPassword">New password (minimum 6 characters)</label>
+<input id="newPassword" type="password" autocomplete="new-password" placeholder="New password">
+<button id="resetBtn" onclick="setNewPassword()">Update Password</button>
 </section>
 
 <section id="app" class="hidden">
@@ -438,7 +447,75 @@ function receipt(id){
  w.document.close();
 }
 
+async function forgotPassword(){
+ const email=document.getElementById("email").value.trim();
+ const btn=document.getElementById("forgotBtn");
+
+ if(!email){
+  message("Password reset के लिए पहले Email भरें।");
+  return;
+ }
+
+ btn.disabled=true;
+ message("Reset link भेजा जा रहा है...");
+
+ try{
+  const {error}=await db.auth.resetPasswordForEmail(email,{
+   redirectTo:location.origin+location.pathname
+  });
+  if(error){
+   message("Reset Error: "+error.message);
+   return;
+  }
+  message("अगर यह account मौजूद है, तो password reset link "+email+" पर भेज दिया गया है।");
+ }catch(e){
+  message("Error: "+(e.message||e));
+ }finally{
+  btn.disabled=false;
+ }
+}
+
+function showReset(){
+ document.getElementById("login").classList.add("hidden");
+ document.getElementById("app").classList.add("hidden");
+ document.getElementById("reset").classList.remove("hidden");
+ message("नया password सेट करें।");
+}
+
+async function setNewPassword(){
+ const password=document.getElementById("newPassword").value;
+ const btn=document.getElementById("resetBtn");
+
+ if(password.length<6){
+  message("Password कम से कम 6 characters का होना चाहिए।");
+  return;
+ }
+
+ btn.disabled=true;
+ try{
+  const {data,error}=await db.auth.updateUser({password:password});
+  if(error){
+   message("Update Error: "+error.message);
+   return;
+  }
+  document.getElementById("newPassword").value="";
+  document.getElementById("reset").classList.add("hidden");
+  history.replaceState(null,"",location.pathname);
+  showApp(data.user);
+  message("Password updated. Dashboard loading...");
+  await loadData();
+ }catch(e){
+  message("Error: "+(e.message||e));
+ }finally{
+  btn.disabled=false;
+ }
+}
+
 db.auth.onAuthStateChange((event,session)=>{
+ if(event==="PASSWORD_RECOVERY"){
+  setTimeout(showReset,0);
+  return;
+ }
  if(event==="SIGNED_OUT"){
   showLogin();
   message("You are logged out.");
